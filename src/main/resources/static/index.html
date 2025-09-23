@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gestión de Propiedades</title>
+    <style>
+        body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; padding: 0; background: #0b1220; color: #eef2ff; }
+        header { padding: 16px 20px; background: #111827; border-bottom: 1px solid #1f2937; }
+        h1 { margin: 0; font-size: 20px; }
+        main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+        .card { background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+        label { display: block; font-size: 14px; margin: 8px 0 4px; }
+        input, textarea, select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #374151; background: #0b1220; color: #e5e7eb; }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .row { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+        .col-6 { grid-column: span 6; } .col-4 { grid-column: span 4; } .col-3 { grid-column: span 3; } .col-12 { grid-column: span 12; }
+        button { padding: 10px 14px; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; border-radius: 10px; cursor: pointer; }
+        button:hover { background: #374151; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px; border-bottom: 1px solid #1f2937; text-align: left; }
+        .actions button { margin-right: 6px; }
+        .error { color: #fecaca; font-size: 12px; margin-top: 4px; }
+        .toast { position: fixed; right: 20px; bottom: 20px; background: #111827; border: 1px solid #374151; padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(8px); transition: all .2s ease; }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .muted { color: #9ca3af; font-size: 12px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Gestión de Propiedades</h1>
+</header>
+<main>
+    <section class="card">
+        <h2 style="margin-top:0">Filtros</h2>
+        <div class="row">
+            <div class="col-4">
+                <label>Dirección contiene</label>
+                <input id="filter-address" placeholder="ej. Bogotá, Calle 10">
+            </div>
+            <div class="col-4">
+                <label>Precio (mín)</label>
+                <input id="filter-minPrice" type="number" min="0" step="0.01" placeholder="0">
+            </div>
+            <div class="col-4">
+                <label>Precio (máx)</label>
+                <input id="filter-maxPrice" type="number" min="0" step="0.01" placeholder="">
+            </div>
+            <div class="col-4">
+                <label>Tamaño (mín m²)</label>
+                <input id="filter-minSize" type="number" min="0" step="0.01">
+            </div>
+            <div class="col-4">
+                <label>Tamaño (máx m²)</label>
+                <input id="filter-maxSize" type="number" min="0" step="0.01">
+            </div>
+            <div class="col-4" style="display:flex; align-items:flex-end;">
+                <button id="btn-search">Buscar</button>
+                <button id="btn-clear" style="margin-left:8px;">Limpiar</button>
+            </div>
+        </div>
+        <p class="muted">Paginación: <span id="page-info"></span></p>
+    </section>
+
+    <section class="card">
+        <h2 style="margin-top:0">Crear / Editar</h2>
+        <form id="property-form">
+            <input type="hidden" id="prop-id">
+            <div class="row">
+                <div class="col-6">
+                    <label for="address">Dirección *</label>
+                    <input id="address" required maxlength="255" placeholder="Calle 123 #45-67, Bogotá">
+                    <div id="err-address" class="error"></div>
+                </div>
+                <div class="col-3">
+                    <label for="price">Precio (COP) *</label>
+                    <input id="price" type="number" min="0" step="0.01" required>
+                    <div id="err-price" class="error"></div>
+                </div>
+                <div class="col-3">
+                    <label for="size">Tamaño (m²) *</label>
+                    <input id="size" type="number" min="0" step="0.01" required>
+                    <div id="err-size" class="error"></div>
+                </div>
+                <div class="col-12">
+                    <label for="description">Descripción</label>
+                    <textarea id="description" rows="3" maxlength="2000" placeholder="Características relevantes..."></textarea>
+                    <div id="err-description" class="error"></div>
+                </div>
+            </div>
+            <div style="margin-top:10px">
+                <button type="submit" id="btn-save">Guardar</button>
+                <button type="button" id="btn-cancel" style="margin-left:8px; display:none;">Cancelar edición</button>
+            </div>
+        </form>
+        <p class="muted">Los campos marcados con * son obligatorios.</p>
+    </section>
+
+    <section class="card">
+        <h2 style="margin-top:0">Listado</h2>
+        <div style="overflow:auto;">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Dirección</th>
+                    <th>Precio</th>
+                    <th>Tamaño (m²)</th>
+                    <th>Acciones</th>
+                </tr>
+                </thead>
+                <tbody id="tbody">
+                <tr><td colspan="5" class="muted">Sin datos...</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div style="margin-top:10px; display:flex; gap:8px;">
+            <button id="btn-prev">Anterior</button>
+            <button id="btn-next">Siguiente</button>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+    const API_BASE_URL = "/api";
+
+    const tbody = document.getElementById("tbody");
+    const pageInfo = document.getElementById("page-info");
+    const toast = document.getElementById("toast");
+
+    let state = { page: 0, size: 10, totalPages: 0, filters: {} };
+
+    function showToast(msg, type="info") {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2500);
+    }
+
+    function readFilters() {
+      const address = document.getElementById("filter-address").value.trim() || null;
+      const minPrice = document.getElementById("filter-minPrice").value;
+      const maxPrice = document.getElementById("filter-maxPrice").value;
+      const minSize = document.getElementById("filter-minSize").value;
+      const maxSize = document.getElementById("filter-maxSize").value;
+      return {
+        address,
+        minPrice: minPrice ? parseFloat(minPrice) : null,
+        maxPrice: maxPrice ? parseFloat(maxPrice) : null,
+        minSize: minSize ? parseFloat(minSize) : null,
+        maxSize: maxSize ? parseFloat(maxSize) : null,
+      };
+    }
+
+    function buildQuery(params) {
+      const q = new URLSearchParams();
+      if (params.address) q.append("address", params.address);
+      ["minPrice","maxPrice","minSize","maxSize"].forEach(k => {
+        if (params[k] != null && !Number.isNaN(params[k])) q.append(k, params[k]);
+      });
+      q.append("page", state.page);
+      q.append("size", state.size);
+      return q.toString();
+    }
+
+    async function fetchProperties() {
+      try {
+        const q = buildQuery(state.filters);
+        const res = await fetch(`${API_BASE_URL}/properties?${q}`);
+        if (!res.ok) throw new Error("Error obteniendo propiedades");
+        const data = await res.json();
+        renderTable(data.content);
+        state.totalPages = data.totalPages;
+        pageInfo.textContent = `Página ${state.page+1} de ${state.totalPages} (Total: ${data.totalElements})`;
+      } catch (e) {
+        console.error(e);
+        showToast("No se pudo cargar el listado");
+      }
+    }
+
+    function renderTable(items) {
+      tbody.innerHTML = "";
+      if (!items || items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">Sin datos...</td></tr>';
+        return;
+      }
+      items.forEach(p => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${p.id}</td>
+          <td>${escapeHtml(p.address)}</td>
+          <td>${formatCurrency(p.price)}</td>
+          <td>${p.size}</td>
+          <td class="actions">
+            <button data-id="${p.id}" data-action="view">Ver</button>
+            <button data-id="${p.id}" data-action="edit">Editar</button>
+            <button data-id="${p.id}" data-action="delete">Eliminar</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function formatCurrency(value) {
+      try {
+        return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(value);
+      } catch {
+        return value;
+      }
+    }
+
+    function escapeHtml(str) {
+      return (str || "").replace(/[&<>"']/g, m => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#039;"
+      }[m]));
+    }
+
+    async function getOne(id) {
+      const res = await fetch(`${API_BASE_URL}/properties/${id}`);
+      if (!res.ok) throw new Error("No encontrado");
+      return res.json();
+    }
+
+    async function createProperty(payload) {
+      const res = await fetch(`${API_BASE_URL}/properties`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 400) {
+        const data = await res.json();
+        throw { type: "validation", data };
+      }
+      if (!res.ok) throw new Error("Error al crear");
+      return res.json();
+    }
+
+    async function updateProperty(id, payload) {
+      const res = await fetch(`${API_BASE_URL}/properties/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 400) {
+        const data = await res.json();
+        throw { type: "validation", data };
+      }
+      if (!res.ok) throw new Error("Error al actualizar");
+      return res.json();
+    }
+
+    async function deleteProperty(id) {
+      const res = await fetch(`${API_BASE_URL}/properties/${id}`, { method: "DELETE" });
+      if (!res.ok && res.status !== 204) throw new Error("Error al eliminar");
+    }
+
+    document.getElementById("btn-prev").addEventListener("click", () => {
+      if (state.page > 0) { state.page--; fetchProperties(); }
+    });
+    document.getElementById("btn-next").addEventListener("click", () => {
+      if (state.page + 1 < state.totalPages) { state.page++; fetchProperties(); }
+    });
+
+    document.getElementById("btn-search").addEventListener("click", () => {
+      state.page = 0;
+      state.filters = readFilters();
+      fetchProperties();
+    });
+    document.getElementById("btn-clear").addEventListener("click", () => {
+      ["filter-address","filter-minPrice","filter-maxPrice","filter-minSize","filter-maxSize"].forEach(id => document.getElementById(id).value = "");
+      state.page = 0;
+      state.filters = {};
+      fetchProperties();
+    });
+
+    tbody.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = btn.getAttribute("data-id");
+      const action = btn.getAttribute("data-action");
+      try {
+        if (action === "view") {
+          const p = await getOne(id);
+          alert(`Propiedad #${p.id}\n\nDirección: ${p.address}\nPrecio: ${formatCurrency(p.price)}\nTamaño: ${p.size} m²\nDescripción: ${p.description || ""}`);
+        } else if (action === "edit") {
+          const p = await getOne(id);
+          document.getElementById("prop-id").value = p.id;
+          document.getElementById("address").value = p.address;
+          document.getElementById("price").value = p.price;
+          document.getElementById("size").value = p.size;
+          document.getElementById("description").value = p.description || "";
+          document.getElementById("btn-cancel").style.display = "inline-block";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else if (action === "delete") {
+          if (confirm("¿Eliminar esta propiedad?")) {
+            await deleteProperty(id);
+            showToast("Eliminado");
+            fetchProperties();
+          }
+        }
+      } catch (err) {
+        showToast(err.message || "Operación fallida");
+      }
+    });
+
+    document.getElementById("property-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearErrors();
+      const payload = readForm();
+      if (!validateForm(payload)) return;
+
+      const id = document.getElementById("prop-id").value;
+      try {
+        if (id) {
+          await updateProperty(id, payload);
+          showToast("Actualizado");
+        } else {
+          await createProperty(payload);
+          showToast("Creado");
+        }
+        resetForm();
+        fetchProperties();
+      } catch (err) {
+        if (err.type === "validation") {
+          applyValidationErrors(err.data);
+        } else {
+          showToast(err.message || "Error");
+        }
+      }
+    });
+
+    document.getElementById("btn-cancel").addEventListener("click", resetForm);
+
+    function readForm() {
+      return {
+        address: document.getElementById("address").value.trim(),
+        price: parseFloat(document.getElementById("price").value),
+        size: parseFloat(document.getElementById("size").value),
+        description: document.getElementById("description").value.trim()
+      };
+    }
+
+    function validateForm(p) {
+      let valid = true;
+      if (!p.address) { setErr("address", "La dirección es obligatoria"); valid = false; }
+      if (isNaN(p.price) || p.price <= 0) { setErr("price", "El precio debe ser positivo"); valid = false; }
+      if (isNaN(p.size) || p.size <= 0) { setErr("size", "El tamaño debe ser positivo"); valid = false; }
+      if (p.description && p.description.length > 2000) { setErr("description", "Máximo 2000 caracteres"); valid = false; }
+      return valid;
+    }
+
+    function setErr(field, msg) { document.getElementById("err-"+field).textContent = msg; }
+    function clearErrors() { ["address","price","size","description"].forEach(f => setErr(f, "")); }
+
+    function applyValidationErrors(resp) {
+      if (resp && resp.fields) {
+        for (const [k, v] of Object.entries(resp.fields)) {
+          const map = { address: "address", price: "price", size: "size", description: "description" };
+          if (map[k]) setErr(map[k], v);
+        }
+      }
+    }
+
+    function resetForm() {
+      ["prop-id","address","price","size","description"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("btn-cancel").style.display = "none";
+    }
+
+    fetchProperties();
+</script>
+</body>
+</html>
