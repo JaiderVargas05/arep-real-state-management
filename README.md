@@ -55,7 +55,7 @@ PropertyController  --->  PropertyService  --->  PropertyRepository (JPA)  ---> 
 
 **Requirements**
 ```
-Java 17+
+Java 21+
 Maven 3.9+
 MySQL 8.x
 ```
